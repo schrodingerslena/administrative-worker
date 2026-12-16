@@ -4,11 +4,11 @@ function archive(bytes){
  const v=new DataView(bytes.buffer),u=i=>v.getUint16(i,true),d=i=>v.getUint32(i,true)
  let end=bytes.length-22
  while(end>=0&&d(end)!==0x06054b50)end--
- if(end<0)throw Error('請選取未加密的 .xlsx')
+ if(end<0)throw Error(T('請選取未加密的 .xlsx','Choose an unencrypted .xlsx file'))
  let p=d(end+16),files=new Map(),total=0
  for(let i=0;i<u(end+10);i++){
   let h=d(p+42),start=h+30+u(h+26)+u(h+28),next=p+46+u(p+28)+u(p+30)+u(p+32)
-  if((total+=d(p+24))>50000000||d(p)!==0x02014b50||u(p+8)&1||![0,8].includes(u(p+10)))throw Error('不支援此活頁簿')
+  if((total+=d(p+24))>50000000||d(p)!==0x02014b50||u(p+8)&1||![0,8].includes(u(p+10)))throw Error(T('不支援此活頁簿','Unsupported workbook'))
   files.set(decode(bytes.slice(p+46,p+46+u(p+28))),{header:bytes.slice(h,start),central:bytes.slice(p,next),body:bytes.slice(start,start+d(p+20)),method:u(p+10)})
   p=next
  }
@@ -35,24 +35,35 @@ function archive(bytes){
  }}
 }
 const parse=x=>new DOMParser().parseFromString(x,'application/xml')
-async function workbook(file){
+async function workbook(file,mode,subject){
  const zip=archive(new Uint8Array(await file.arrayBuffer())),doc=parse(await zip.read('xl/workbook.xml'))
- const sheet=[...doc.querySelectorAll('sheet')].find(s=>['General','Maths'].includes(s.getAttribute('name')))
- if(!sheet)throw Error('找不到 General 或 Maths 工作表')
- const type=sheet.getAttribute('name')==='General'?'g':'m'
+ const sheets=[...doc.querySelectorAll('sheet')],names=sheets.map(s=>s.getAttribute('name'))
+ if(!names.length||names.includes('General')!==(mode==='g'))throw Error(T('請確認檔案與評語類別相符','Check that the file matches the selected comment type'))
+ const name=mode==='g'?'General':subject|| (names.includes('Maths')?'Maths':names[0])
+ const sheet=sheets[names.indexOf(name)]
  const rel=parse(await zip.read('xl/_rels/workbook.xml.rels')).querySelector('[Id="'+sheet.getAttribute('r:id')+'"]')
  const path=new URL(rel.getAttribute('Target'),'https://local.invalid/xl/').pathname.slice(1)
  const xml=await zip.read(path),data=parse(xml),strings=[...parse(await zip.read('xl/sharedStrings.xml')).querySelectorAll('si')].map(c=>c.textContent)
  const cell=id=>data.querySelector('c[r="'+id+'"]')
  function get(id){let c=cell(id),v=c?.querySelector('v')?.textContent||'';return c?.getAttribute('t')==='s'?strings[v]:c?.querySelector('is')?.textContent||v}
  let rows=[]
+ const rules=[...data.querySelectorAll('dataValidation')].map(v=>[v.getAttribute('sqref')||'',Number(v.querySelector('formula1')?.textContent)])
  for(let i=8;i<=100;i++){
   if(!cell('F'+i)?.querySelector('f')||!get('E'+i))continue
-  if(get('A'+i)!=='1B'||!cell('G'+i)||!get('B'+i)||!get('C'+i))throw Error('只支援 1B 原版表格')
-  rows.push({i,id:get('B'+i),name:get('C'+i),sex:get('E'+i),original:get('G'+i)})
+  const cls=get('A'+i).trim().toUpperCase().replace(/^F/,'')
+  if(!['1A','1B'].includes(cls)||!cell('G'+i)||!get('B'+i)||!get('C'+i))throw Error(T('請使用中一原表','Select an original Form 1 workbook'))
+  const match=rules.find(([refs])=>refs.replaceAll('$','').split(/\s+/).some(ref=>{
+   const m=ref.match(/^G(\d+)(?::G(\d+))?$/)
+   return m&&i>=+m[1]&&i<=+(m[2]||m[1])
+  }))
+  let limit=match?.[1]
+  if(!limit&&cls==='1A'&&['Maths','IS'].includes(name))throw Error(T('缺少個別學生的語言設定，請使用原表','Missing language rules. Use the original workbook.'))
+  if(!limit)limit=mode==='g'?(cls==='1A'?90:240):(cls==='1A'&&name!=='English'?35:85)
+  if(!(mode==='g'?[90,240]:[35,85]).includes(limit))throw Error(T('字數限制不符','Unexpected character limit'))
+  rows.push({i,limit,zh:[35,90].includes(limit),id:get('B'+i),name:get('C'+i),sex:get('E'+i),original:get('G'+i)})
  }
- if(!rows.length||new Set(rows.map(r=>r.id)).size!==rows.length)throw Error('請核對 1B 表格及學號')
- return {type,rows,file,output(values){
+ if(!rows.length||new Set(rows.map(r=>r.id)).size!==rows.length)throw Error(T('請核對表格及學號','Check the sheet and student numbers'))
+ return {names,name,rows,file,output(values){
   const target=parse(xml)
   for(let {i,id,original} of rows){
    let value=values[id];if(!value||value===original)continue
