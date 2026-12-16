@@ -8,8 +8,12 @@ section,aside{background:white;border:1px solid #dfe7e4;border-radius:18px;paddi
 @media(max-width:760px){.grid,.pair{grid-template-columns:1fr}aside{max-height:174px}#list{display:flex;overflow:auto}aside button{width:auto;min-width:max-content}aside b{max-width:80px}section,.hero{padding:16px}header{font-size:13px}.pair textarea{height:125px}.line{gap:6px}h1{font-size:23px}}
 </style>
 <header><span>1B</span><b>Administrative Worker</b><small class="push">本機處理 · 離線句庫</small></header>
-<main><section class="hero"><div><h1>學期評語助手</h1><p>中一乙班　／　班主任及數學科英文評語</p></div><div class="line"><label class="pick">＋ 匯入 Excel<input id="files" type="file" accept=".xlsx" multiple hidden></label><button id="demo">試用示範</button></div></section>
-<div id="notice" role="alert"></div>
+<main><section class="hero"><div><h1>學期評語助手</h1><p>中一乙班　／　班主任及數學科英文評語</p></div><div class="line"><button id="demo">試用示範</button></div></section>
+<section style="margin-top:14px;overflow-wrap:anywhere">
+<div class="line"><b>選擇 1B Excel 原表</b><small>可選一份或同時選兩份 · v1.1</small></div>
+<input style="margin:10px 0" id="files" aria-label="選擇 Excel" type="file" multiple>
+<div class="line"><button class="primary" id="importBtn">匯入並開始填寫 →</button><button id="resume" hidden>返回評語</button><span id="state" role="status">請選擇 .xlsx 檔案</span></div>
+<div id="notice" role="alert"></div><noscript>請用 Safari 或 Chrome 開啟並允許 JavaScript。</noscript></section>
 <section id="intro"><h2>由幾個觀察開始</h2><p><b>01　</b>選取 General 和 Subject 兩份原表，可分開匯入。</p><p><b>02　</b>點選標籤，或輸入「有禮貌，成日講嘢，數學理解快但粗心」。</p><p><b>03　</b>核對英文草稿，分別下載兩份 Excel 副本。</p><small>資料只在此瀏覽器處理。草稿暫存至分頁關閉，離開前請下載。共用裝置用完請清除。</small></section>
 <div id="desk" hidden><nav><strong id="source"></strong><button id="all" class="push">生成全班空白評語</button><button id="clear">清除資料</button></nav>
 <div class="grid"><aside><div class="line"><b>學生名單</b><small id="status" class="push"></small></div><progress id="bar"></progress><input id="search" placeholder="搜尋學號或姓名"><div id="list"></div></aside>
@@ -20,4 +24,4 @@ section,aside{background:white;border:1px solid #dfe7e4;border-radius:18px;paddi
 <div class="pair" id="outputs"></div><div class="line"><button id="approve" class="primary">已核對，下一位 →</button><small id="save"></small></div>
 </section></div><nav><b>下載已核對的評語</b><button class="push" id="outg">班主任 Excel ↓</button><button id="outm">數學科 Excel ↓</button></nav><small>未核對的行保留原值。重新整理後請重新匯入原表以恢復暫存草稿。</small></div>
 <footer>Made by Ms Lena Cheng (powered by Codex)</footer></main>
-<script src="excel.js"></script><script src="app.js"></script></html>
+<script src="inflate.js"></script><script src="excel.js?v=11"></script><script src="app.js?v=11"></script></html>
