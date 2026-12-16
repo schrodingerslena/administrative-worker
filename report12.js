@@ -3509,33 +3509,129 @@ function choices(r){
  return {ids:[...ids],unknown}
 }
 function join(a){return a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a.at(-1)}
-function generate(r){
+// Short forms are matched to the same observation IDs as the full phrases.
+const shortForms=`有禮|is polite
+友善|is friendly
+樂助同學|helps peers
+文靜|is quiet
+活潑|is energetic
+盡責|is responsible
+誠實|is honest
+體貼|is considerate
+尊重異見|respects others’ views
+善合作|works well in teams
+善領導|leads groups well
+有耐性|is patient
+自律|is disciplined
+獨立|works independently
+守時|is punctual
+熱心服務班級|volunteers in class
+擔任班長|is class monitor
+愛護公物|respects shared property
+勤奮|works hard
+專心|is attentive
+積極參與|participates actively
+主動提問|asks questions
+好學求知|is curious
+具創意|is creative
+有毅力|perseveres
+準時交功課|hands work in on time
+有條理|is organised
+樂納意見|welcomes advice
+有所進步|has improved
+表達清晰|communicates clearly
+善反思|reflects on learning
+準備充足|comes prepared
+細心|is thorough
+多發言增自信|speak up to gain confidence
+專心聽課|stay focused
+減少閒談|avoid chatting
+準時交功課|hand work in on time
+加強自律|show self-control
+遵從指示|follow instructions
+三思而行|think before acting
+注意用語|speak respectfully
+積極參與|participate more
+善用時間|manage time well
+定期溫習|revise regularly
+備妥用品|bring supplies
+耐心做事|be patient
+冷靜表達|express feelings calmly
+聆聽同學|listen to peers
+冷靜解決分歧|settle disputes calmly
+分擔組務|help with group work
+準時到課|arrive on time
+遇難堅持|persevere
+有疑即問|ask when unsure
+書寫工整|write neatly
+整理筆記|organise notes
+獨立完成任務|work independently
+用心做功課|take care with homework
+訂立目標|set goals
+理解快|learns quickly
+基礎穩固|has sound basics
+計算準確|calculates accurately
+勤練習|practises often
+推理清晰|reasons well
+善用圖表|uses diagrams well
+解法靈活|varies strategies
+核對答案|check answers
+鞏固基礎|review the basics
+多練運算|practise arithmetic
+多練習|practise more
+列明步驟|show all steps
+多練應用題|practise word problems
+仔細審題|read carefully
+寫明單位|include units
+多練代數|practise algebra
+訂正錯題|correct errors`.split('\n').map(s=>s.split('|'))
+function compose(r){
  const ids=choices(r).ids
- if(!ids.length)return ''
- const items=ids.map(i=>bank[i]).sort((x,y)=>+(y.g>=3)-+(x.g>=3))
- const [a,b]=[false,true].map(k=>items.filter(o=>[2,4].includes(o.g)===k).map(o=>o.a[r.zh?2:3]))
- let n=(Number(r.id)||0)+r.turn,p=r.sex==='F'?'She':r.sex==='M'?'He':'The student'
- function sentence(){
+ if(!ids.length)return null
+ const n=(Number(r.id)||0)+r.turn,p=r.sex==='F'?'She':r.sex==='M'?'He':'The student'
+ const groups=[false,true].map(k=>ids.filter(i=>[2,4].includes(bank[i].g)===k))
+ const long=i=>bank[i].a[r.zh?2:3],short=i=>shortForms[i][r.zh?0:1]
+ const brief=i=>short(i).length<=long(i).length?short(i):long(i)
+ function draft(aa,bb,style){
+  let a=aa.map(style===0?long:brief),b=bb.map(style===0?long:brief)
   if(r.zh){
-   if(a.length===1&&!b.length)return ['','該生','該同學'][n%3]+a[0]+'。'
-   let intro=mode==='g'?['該生','','該同學'][n%3]:''
-   return (a.length?intro+a.join('，')+'。':'')+(b.length?['宜','建議','可嘗試','盼能'][n%4]+b.join('，並')+'。':'')
+   const prefix=style===0&&a.length&&(mode==='g'||!b.length)?['該生','','該同學'][n%3]:''
+   const link=style===0?['宜','建議','可嘗試','盼能'][n%4]:['宜','可'][n%2]
+   return prefix+(a.length?a.join('，')+(b.length?'，':'。'):'')+(b.length?link+b.join(style?'、':'，並')+'。':'')
   }
-  if(a.length===1&&!b.length)return [p+' '+a[0]+'.',a[0].includes('in class')?p+' '+a[0]+'.':'In class, '+p.toLowerCase()+' '+a[0]+'.','At school, '+p.toLowerCase()+' '+a[0]+'.'][n%3]
+  if(style){
+   const traits=a.filter(s=>s.startsWith('is ')).map(s=>s.slice(3))
+   a=a.filter(s=>!s.startsWith('is '))
+   if(traits.length)a.unshift('is '+join(traits))
+   if(b.includes('check answers')&&b.includes('show all steps')&&b.length===2)
+    b=[(n%2?'show and check ':'check and show ')+(r.sex==='F'?'her':r.sex==='M'?'his':'their')+' work']
+   if(n%2){a.reverse();b.reverse()}
+  }
+  if(a.length&&b.length&&(mode==='s'||style))return p+' '+join(a)+(style===2?' but could ':n%2?' but could ':' but should ')+join(b)+'.'
+  if(a.length===1&&!b.length&&!style)return [p+' '+a[0]+'.',a[0].includes('in class')?p+' '+a[0]+'.':'In class, '+p.toLowerCase()+' '+a[0]+'.','At school, '+p.toLowerCase()+' '+a[0]+'.'][n%3]
   let first=a.length?p+' '+join(a)+'.':''
-  if(first&&n%3===1&&mode==='g'&&!first.includes('in class'))first='In class, '+first[0].toLowerCase()+first.slice(1)
-  if(first&&n%3===2&&a.length>1)first=p+' '+a[0]+'. '+p+' also '+join(a.slice(1))+'.'
-  let advice=b.length?p+[' should ',' could ',' is encouraged to ',' is advised to '][n%4]+join(b)+'.':''
-  if(mode==='s'&&a.length&&b.length)return p+' '+join(a)+(n%2?' and could ':' but should ')+join(b)+'.'
+  if(!style&&first&&n%3===1&&mode==='g'&&!first.includes('in class'))first='In class, '+first[0].toLowerCase()+first.slice(1)
+  if(!style&&first&&n%3===2&&a.length>1)first=p+' '+a[0]+'. '+p+' also '+join(a.slice(1))+'.'
+  let advice=b.length?p+(style?' should ':[' should ',' could ',' is encouraged to ',' is advised to '][n%4])+join(b)+'.':''
   return [first,advice].filter(Boolean).join(' ')
  }
- while(sentence().length>r.limit){
-  if(a.length>1)a.pop()
-  else if(b.length>1)b.pop()
-  else if(a.length&&b.length)a.pop()
-  else return ''
+ const result=(text,used)=>({text,ids,missing:ids.filter(i=>!used.includes(i))})
+ for(let style of (r.turn%3===2?[1,0,2]:[0,1,2])){
+  let text=draft(...groups,style)
+  if(text.length<=r.limit)return result(text,ids)
  }
- return sentence()
+ // Try every strength/advice count, preserving both sides where possible.
+ let best=null,rank=-1
+ for(const order of [i=>0,i=>brief(i).length,i=>brief(i).length-(brief(i).startsWith('is ')?3:0)]){
+  const [a,b]=groups.map(g=>g.slice().sort((x,y)=>order(x)-order(y)))
+  for(let i=0;i<=Math.min(a.length,16);i++)for(let j=0;j<=Math.min(b.length,16);j++){
+   const score=(i+j)*100+(i&&j?20:0)-Math.abs(i-j)
+   if(!i&&!j||score<=rank)continue
+   const aa=a.slice(0,i),bb=b.slice(0,j),text=draft(aa,bb,2)
+   if(text.length<=r.limit){rank=score;best=result(text,[...aa,...bb])}
+  }
+ }
+ return best
 }
 const labels={
  title:['學期評語助手','Term Report Assistant'],step:['第一步','Step 1'],choose:['你要撰寫哪一類評語？','Which comments are you writing?'],
@@ -3547,8 +3643,8 @@ const labels={
  privacy:['檔案只在本機處理。關閉分頁前請下載已核對的評語。','Files stay on this device. Download reviewed comments before closing the tab.'],
  sheetLabel:['科目','Subject'],all:['填寫全班空白評語','Fill blank comments'],clear:['清除草稿','Clear drafts'],prev:['上一位','Previous'],next:['下一位 →','Next →'],
  noteLabel:['觀察記錄','Observations'],make:['生成評語','Generate'],rewrite:['換一句','Rephrase'],approve:['已核對，下一位 →','Approve & next →'],download:['下載 Excel 副本','Download Excel copy'],
- info:['只填入已核對的評語，其餘保留原值。','Only approved comments are written. Other cells stay unchanged.'],students:['學生名單','Students'],more:['更多選項','Show more'],less:['收起','Show less'],ready:['已就緒','Ready'],draft:['評語草稿','Draft comment'],change:['更換檔案','Change file']}
-const L=k=>labels[k][+en],expanded=new Set()
+ info:['只填入已核對的評語，其餘保留原值。','Only approved comments are written. Other cells stay unchanged.'],students:['學生名單','Students'],ready:['已就緒','Ready'],draft:['評語草稿','Draft comment'],change:['更換檔案','Change file']}
+const L=k=>labels[k][+en]
 function message(s){$('notice').textContent=s}
 function language(v){
  en=v;document.documentElement.lang=en?'en':'zh-HK';document.title=L('title')
@@ -3563,17 +3659,17 @@ function language(v){
  message('');if(rows.length)render()
 }
 function reset(m){
- mode=m;book=null;rows=[];index=0;demo=false;key='';expanded.clear();$('search').value='';$('file').value=''
+ mode=m;book=null;rows=[];index=0;demo=false;key='';$('search').value='';$('file').value=''
  $('home').hidden=!!m;$('importPanel').hidden=!m;$('desk').hidden=true;$('back').hidden=!m
  language(en)
 }
 function save(){
  if(!key)return
- try{sessionStorage.setItem(key,JSON.stringify(rows.map(({id,notes,tags,text,lock,ok,turn})=>({id,notes,tags,text,lock,ok,turn}))))}
+ try{sessionStorage.setItem(key,JSON.stringify(rows.map(({id,notes,tags,text,lock,ok,turn,coverage})=>({id,notes,tags,text,lock,ok,turn,coverage}))))}
  catch{message(T('未能暫存，請下載副本','Draft storage unavailable. Download a copy.'))}
 }
 function init(b,k){
- book=b;key=k;index=0;expanded.clear();$('search').value=''
+ book=b;key=k;index=0;$('search').value=''
  rows=b.rows.map(r=>({...r,text:r.original||'',lock:!!r.original,ok:false,tags:[],notes:'',turn:0}))
  if(k)try{const saved=JSON.parse(sessionStorage.getItem(k));if(saved&&confirm(T('恢復這個分頁的草稿？','Restore drafts for this tab?')))for(let r of rows)Object.assign(r,saved.find(x=>x.id===r.id))}catch{}
  $('home').hidden=$('importPanel').hidden=true;$('desk').hidden=false
@@ -3614,11 +3710,11 @@ function tagsUI(){
   if(!visible(g))return
   let div=document.createElement('div');div.className='tags'
   let h=document.createElement('b');h.textContent=group[+en];div.append(h)
-  let count=0
+
   bank.forEach(({g:kind,a},i)=>{
    if(kind!==g)return
    let selected=c.ids.includes(i)
-   if(++count>7&&!expanded.has(g)&&!selected)return
+
    let btn=document.createElement('button');btn.textContent=a[+en];btn.className=selected?'on':''
    btn.setAttribute('aria-pressed',String(selected))
    btn.onclick=()=>{
@@ -3629,10 +3725,6 @@ function tagsUI(){
    }
    div.append(btn)
   })
-  if(count>7){
-   let more=document.createElement('button');more.className='more';more.textContent=expanded.has(g)?L('less'):'＋ '+L('more')
-   more.onclick=()=>{expanded.has(g)?expanded.delete(g):expanded.add(g);tagsUI()};div.append(more)
-  }
   $('tags').append(div)
  })
 }
@@ -3643,8 +3735,12 @@ function check(){
  if(!r.zh&&(r.sex==='F'?/\b(he|him|his)\b/i:/\b(she|her|hers)\b/i).test(s))w.push(T('請核對代詞','Check pronouns'))
  $('approve').disabled=!s.trim()||!!w.length
  if(s&&rows.some(o=>o!==r&&o.text.trim().toLowerCase()===s.trim().toLowerCase()))w.push(T('與其他學生評語相同','Duplicate comment'))
- const missing=choices(r).ids.filter(i=>!s.includes(bank[i].a[r.zh?2:3]))
- if(s&&missing.length)w.push(T('請核對未按原句列出的項目：','Check items not included verbatim: ')+missing.map(i=>bank[i].a[+en]).join(', '))
+ const report=r.coverage
+ if(s&&report){
+  const ids=choices(r).ids
+  if(ids.length!==report.ids.length||ids.some(i=>!report.ids.includes(i)))w.push(T('選項已更改，請重新生成或手動核對','Selections changed. Regenerate or check the draft.'))
+  else if(report.missing.length)w.push(T('因字數限制未能包含以下項目：','Omitted due to the character limit: ')+report.missing.map(i=>bank[i].a[+en]).join(en?', ':'、'))
+ }
  $('warning').textContent=w.join(' · ');$('count').textContent=s.length+' / '+r.limit
 }
 function changed(){cur().ok=false;save();roster();check()}
@@ -3661,16 +3757,17 @@ function render(){
 }
 function fill(r,rewrite=false){
  if(r.lock)return
- let candidate='',fallback=''
+ let best=null,score=-1
  for(let j=0;j<12;j++){
   if(j||rewrite)r.turn++
-  candidate=generate(r)
-  if(!candidate)return
-  if(candidate!==r.text)fallback=candidate
-  if((!rewrite||candidate!==r.text)&&!rows.some(o=>o!==r&&o.text===candidate))break
+  const c=compose(r)
+  if(!c)return
+  const value=1000-10*c.missing.length-2*Number(rewrite&&c.text===r.text)-Number(rows.some(o=>o!==r&&o.text===c.text))
+  if(value>score){score=value;best=c}
+  if(!c.missing.length&&value===1000||c.missing.length&&j>=2)break
  }
- if(rewrite&&candidate===r.text&&fallback)candidate=fallback
- if(candidate!==r.text){r.text=candidate;r.ok=false}
+ if(best.text!==r.text)r.ok=false
+ r.text=best.text;r.coverage={ids:best.ids,missing:best.missing}
 }
 $('zh').onclick=()=>language(false);$('en').onclick=()=>language(true)
 $('general').onclick=()=>reset('g');$('subject').onclick=()=>reset('s')
@@ -3685,7 +3782,7 @@ $('demoBtn').onclick=()=>{
 $('search').oninput=roster
 $('prev').onclick=()=>{index--;render()};$('next').onclick=()=>{index++;render()}
 $('notes').oninput=e=>{cur().notes=e.target.value;changed();tagsUI()}
-$('text').oninput=e=>{cur().text=e.target.value;changed()}
+$('text').oninput=e=>{cur().text=e.target.value;cur().coverage=null;changed()}
 $('lock').onclick=()=>{cur().lock=!cur().lock;render();save()}
 for(const id of ['make','rewrite'])$(id).onclick=()=>{
  const r=cur();if(!choices(r).ids.length){$('warning').textContent=T('請先選取至少一項','Select at least one tag');return}
