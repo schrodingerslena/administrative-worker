@@ -131,14 +131,35 @@ $('all').onclick=()=>{rows.forEach(r=>fill(r,null,true));save();render()}
 $('approve').onclick=()=>{current().ok=true;save();let i=rows.findIndex((r,i)=>i>pos&&!r.ok);if(i<0)i=rows.findIndex(r=>!r.ok);if(i>=0)pos=i;render();if(i<0)$('save').textContent=demo?'示範完成，匯入原表即可使用。':'全班已核對，可以下載。'}
 $('demo').onclick=()=>{
  if(rows.length&&!confirm('切換到虛構示範名單？'))return
- demo=true;books={};pos=0;key='demo';$('search').value='';$('notice').textContent=''
+ $('resume').hidden=true;state.textContent='示範模式';demo=true;books={};pos=0;key='demo';$('search').value='';$('notice').textContent=''
  rows=['Avery','Jamie','Casey'].map((name,i)=>blank({id:'0'+(i+1),name,sex:i===1?'M':'F'}))
  rows[0].notes='有禮貌，幫老師，欠自信，理解快但粗心';rows[1].notes='活躍，多言，計算弱';fill(rows[0]);render()
 }
 $('clear').onclick=()=>{if(confirm('清除本工具在此分頁的全部草稿？')){try{for(let k of Object.keys(sessionStorage))if(k.startsWith('report1B-')||k==='demo')sessionStorage.removeItem(k)}catch{}location.reload()}}
-$('files').onchange=async e=>{
+const picker=$('files'),submit=$('importBtn'),state=$('state')
+function showDesk(){
+ $('desk').scrollIntoView({block:'start'})
+}
+$('resume').onclick=showDesk
+picker.oninput=picker.onchange=()=>{
+ $('notice').textContent=''
+ state.textContent=Array.from(picker.files,f=>f.name).join('、')||'請選擇 .xlsx 檔案'
+}
+submit.onclick=async ()=>{
+ const files=Array.from(picker.files)
+ if(!files.length){
+  if(rows.length&&!demo)return showDesk()
+  $('notice').textContent='請先選擇 Excel 檔案。手機可先從 Google Drive 下載至「檔案」。'
+  picker.click();return
+ }
+ submit.disabled=picker.disabled=$('demo').disabled=true
+ $('notice').textContent=''
+ state.textContent='正在讀取 '+files.map(f=>f.name).join('、')
+ let timer
+
  try{
-  let incoming=await Promise.all([...e.target.files].map(workbook));if(!incoming.length)return
+  if(files.some(f=>!f.name.toLowerCase().endsWith('.xlsx')))throw Error('請下載 Excel 活頁簿（.xlsx），並選取該檔案。')
+  let incoming=await Promise.race([Promise.all(files.map(workbook)),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('讀取逾時，請先將 Excel 儲存到裝置再試。')),20000)})])
   let next={...books}
   for(let book of incoming){if(next[book.type])throw Error('此類別已匯入。換檔前請先下載並清除資料。');next[book.type]=book}
   let base=incoming[0].rows
@@ -150,7 +171,12 @@ $('files').onchange=async e=>{
   for(let book of incoming)for(let r of list){r.ok=false;r[book.type]=book.rows.find(o=>o.id===r.id).original;r.locks[book.type]=!!r[book.type]}
   try{let saved=JSON.parse(sessionStorage.getItem(newkey));if(saved&&confirm('恢復本分頁上次的草稿？'))for(let r of list)Object.assign(r,saved.find(o=>o.id===r.id))}catch{}
   books=next;rows=list;demo=false;key=newkey;pos=0;$('notice').textContent='';$('search').value='';render();save()
- }catch(error){$('notice').textContent=error.message}finally{e.target.value=''}
+  picker.value=''
+  state.textContent='已匯入 '+rows.length+' 位學生 · '+Object.values(books).map(b=>b.file.name).join('、')
+  $('resume').hidden=false
+  showDesk()
+ }catch(error){state.textContent='匯入失敗';$('notice').textContent=error.message+' 可重新選檔或用 Safari／Chrome 開啟再試。'}
+ finally{clearTimeout(timer);submit.disabled=picker.disabled=$('demo').disabled=false}
 }
 for(let t of types)$('out'+t).onclick=()=>{
  let approved=rows.filter(r=>r.ok)
