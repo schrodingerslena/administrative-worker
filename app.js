@@ -145,7 +145,9 @@ picker.oninput=picker.onchange=()=>{
  $('notice').textContent=''
  state.textContent=Array.from(picker.files,f=>f.name).join('、')||'請選擇 .xlsx 檔案'
 }
-submit.onclick=async ()=>{
+async function startImport(){
+ state.textContent='正在檢查檔案…'
+
  const files=Array.from(picker.files)
  if(!files.length){
   if(rows.length&&!demo)return showDesk()
@@ -154,7 +156,7 @@ submit.onclick=async ()=>{
  }
  submit.disabled=picker.disabled=$('demo').disabled=true
  $('notice').textContent=''
- state.textContent='正在讀取 '+files.map(f=>f.name).join('、')
+ submit.textContent='讀取中…';state.textContent='正在讀取 '+files.map(f=>f.name).join('、')
  let timer
 
  try{
@@ -166,8 +168,9 @@ submit.onclick=async ()=>{
   let same=(a,b)=>a.id===b.id&&a.name===b.name&&a.sex===b.sex
   if(Object.values(next).some(b=>b.rows.length!==base.length||base.some(r=>!b.rows.some(o=>same(o,r)))))throw Error('兩份名單不一致，請核對。')
   let list=base.map(r=>!demo&&rows.find(o=>same(o,r))||blank(r))
-  let digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',value))).join('-')
-  let newkey='report1B-'+await digest(encode((await Promise.all(Object.keys(next).sort().map(async t=>digest(await next[t].file.arrayBuffer())))).join('/')))
+  let newkey='report1B-'+Date.now();try{let digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',value))).join('-')
+  newkey='report1B-'+await digest(encode((await Promise.all(Object.keys(next).sort().map(async t=>digest(await next[t].file.arrayBuffer())))).join('/')))
+  }catch{}
   for(let book of incoming)for(let r of list){r.ok=false;r[book.type]=book.rows.find(o=>o.id===r.id).original;r.locks[book.type]=!!r[book.type]}
   try{let saved=JSON.parse(sessionStorage.getItem(newkey));if(saved&&confirm('恢復本分頁上次的草稿？'))for(let r of list)Object.assign(r,saved.find(o=>o.id===r.id))}catch{}
   books=next;rows=list;demo=false;key=newkey;pos=0;$('notice').textContent='';$('search').value='';render();save()
@@ -176,7 +179,7 @@ submit.onclick=async ()=>{
   $('resume').hidden=false
   showDesk()
  }catch(error){state.textContent='匯入失敗';$('notice').textContent=error.message+' 可重新選檔或用 Safari／Chrome 開啟再試。'}
- finally{clearTimeout(timer);submit.disabled=picker.disabled=$('demo').disabled=false}
+ finally{submit.textContent='匯入並開始填寫 →';clearTimeout(timer);submit.disabled=picker.disabled=$('demo').disabled=false}
 }
 for(let t of types)$('out'+t).onclick=()=>{
  let approved=rows.filter(r=>r.ok)
@@ -185,3 +188,10 @@ for(let t of types)$('out'+t).onclick=()=>{
  let link=document.createElement('a');link.href=URL.createObjectURL(books[t].output(Object.fromEntries(approved.map(r=>[r.id,r[t]]))))
  link.download=books[t].file.name.replace(/\.xlsx$/i,'-reviewed.xlsx');link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
+
+submit.addEventListener('click',()=>startImport().catch(err=>{
+ state.textContent='無法匯入';$('notice').textContent=String(err)
+ submit.disabled=picker.disabled=$('demo').disabled=false
+}))
+submit.disabled=$('demo').disabled=false
+state.textContent='已就緒 · 請選擇 .xlsx 檔案'
