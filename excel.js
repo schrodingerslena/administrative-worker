@@ -14,7 +14,9 @@ function archive(bytes){
  }
  return {async read(name){
   const f=files.get(name);if(!f)return ''
-  return f.method?new Response(new Blob([f.body]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text():decode(f.body)
+  if(!f.method)return decode(f.body)
+  try{return await new Response(new Blob([f.body]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()}
+  catch{return decode(inflateRaw(f.body))}
  },write(name,xml){
   let offset=0,parts=[],directory=[]
   for(const [key,f] of files){
