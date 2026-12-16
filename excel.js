@@ -35,6 +35,21 @@ function archive(bytes){
  }}
 }
 const parse=x=>new DOMParser().parseFromString(x,'application/xml')
+function commentLimit(cls,mode,name,rule){
+ const general=mode==='g'
+ if(rule){
+  if(!(general?[90,240]:[35,85]).includes(rule))throw Error(T('字數限制不符','Unexpected character limit'))
+  return rule
+ }
+ if(general){
+  if(/^[1-5]A$/.test(cls))return 90
+  if(/^(?:[1-3]B|4[CD]|5[BCD])$/.test(cls))return 240
+ }else{
+  if(/^[1-3]B$/.test(cls))return 85
+  if(/^[1-3]A$/.test(cls)&&!['Maths','IS'].includes(name))return name==='English'?85:35
+ }
+ throw Error(T('缺少個別學生的語言設定，請使用學校原表','Missing language rules. Use the original school workbook.'))
+}
 async function workbook(file,mode,subject){
  const zip=archive(new Uint8Array(await file.arrayBuffer())),doc=parse(await zip.read('xl/workbook.xml'))
  const sheets=[...doc.querySelectorAll('sheet')],names=sheets.map(s=>s.getAttribute('name'))
@@ -50,16 +65,13 @@ async function workbook(file,mode,subject){
  const rules=[...data.querySelectorAll('dataValidation')].map(v=>[v.getAttribute('sqref')||'',Number(v.querySelector('formula1')?.textContent)])
  for(let i=8;i<=100;i++){
   if(!cell('F'+i)?.querySelector('f')||!get('E'+i))continue
-  const cls=get('A'+i).trim().toUpperCase().replace(/^F/,'')
-  if(!['1A','1B'].includes(cls)||!cell('G'+i)||!get('B'+i)||!get('C'+i))throw Error(T('請使用中一原表','Select an original Form 1 workbook'))
+  const cls=get('A'+i).trim().toUpperCase().replace(/^[FS]\s*/,'')
+  if(!cls||!cell('G'+i)||!get('B'+i)||!get('C'+i))throw Error(T('請使用學校評語原表','Select the original school comment workbook'))
   const match=rules.find(([refs])=>refs.replaceAll('$','').split(/\s+/).some(ref=>{
    const m=ref.match(/^G(\d+)(?::G(\d+))?$/)
    return m&&i>=+m[1]&&i<=+(m[2]||m[1])
   }))
-  let limit=match?.[1]
-  if(!limit&&cls==='1A'&&['Maths','IS'].includes(name))throw Error(T('缺少個別學生的語言設定，請使用原表','Missing language rules. Use the original workbook.'))
-  if(!limit)limit=mode==='g'?(cls==='1A'?90:240):(cls==='1A'&&name!=='English'?35:85)
-  if(!(mode==='g'?[90,240]:[35,85]).includes(limit))throw Error(T('字數限制不符','Unexpected character limit'))
+  const limit=commentLimit(cls,mode,name,match?.[1])
   rows.push({i,limit,zh:[35,90].includes(limit),id:get('B'+i),name:get('C'+i),sex:get('E'+i),original:get('G'+i)})
  }
  if(!rows.length||new Set(rows.map(r=>r.id)).size!==rows.length)throw Error(T('請核對表格及學號','Check the sheet and student numbers'))
